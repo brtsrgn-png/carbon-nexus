@@ -8,6 +8,7 @@ interface AuthContextType {
     loading: boolean;
     signOut: () => Promise<void>;
     role: 'consultant' | 'client' | null;
+    fullName: string | null;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -16,6 +17,7 @@ const AuthContext = createContext<AuthContextType>({
     loading: true,
     signOut: async () => { },
     role: null,
+    fullName: null,
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
@@ -23,21 +25,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
     const [role, setRole] = useState<'consultant' | 'client' | null>(null);
+    const [fullName, setFullName] = useState<string | null>(null);
 
     useEffect(() => {
         supabase.auth.getSession().then(({ data: { session } }) => {
             setSession(session);
             setUser(session?.user ?? null);
-            if (session?.user) fetchUserRole(session.user.id);
+            if (session?.user) fetchUserProfile(session.user.id);
             else setLoading(false);
         });
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
             setSession(session);
             setUser(session?.user ?? null);
-            if (session?.user) fetchUserRole(session.user.id);
+            if (session?.user) fetchUserProfile(session.user.id);
             else {
                 setRole(null);
+                setFullName(null);
                 setLoading(false);
             }
         });
@@ -45,19 +49,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         return () => subscription.unsubscribe();
     }, []);
 
-    const fetchUserRole = async (userId: string) => {
+    const fetchUserProfile = async (userId: string) => {
         try {
             const { data, error } = await supabase
                 .from('profiles')
-                .select('role')
+                .select('role, full_name')
                 .eq('id', userId)
                 .single();
 
             if (!error && data) {
                 setRole(data.role as 'consultant' | 'client');
+                setFullName(data.full_name);
             }
         } catch (error) {
-            console.error('Error fetching role:', error);
+            console.error('Error fetching profile:', error);
         } finally {
             setLoading(false);
         }
@@ -68,7 +73,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ session, user, loading, signOut, role }}>
+        <AuthContext.Provider value={{ session, user, loading, signOut, role, fullName }}>
             {!loading && children}
         </AuthContext.Provider>
     );

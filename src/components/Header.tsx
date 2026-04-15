@@ -12,10 +12,21 @@ interface HeaderProps {
 }
 
 export default function Header({ toggleSidebar }: HeaderProps) {
-    const { signOut } = useAuth();
+    const { signOut, user, role, fullName } = useAuth();
     const { theme, toggleTheme } = useTheme();
     const location = useLocation();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+    // Derive display values from auth context
+    const displayName = fullName || user?.email?.split('@')[0] || 'Kullanıcı';
+    const displayInitials = displayName
+        .split(' ')
+        .map((n: string) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2);
+    const displayRole = role === 'consultant' ? 'Danışman' : role === 'client' ? 'Müşteri' : 'Kullanıcı';
+    const displayEmail = user?.email || '';
 
     // Map routes to readable names
     const getPageTitle = (path: string) => {
@@ -28,9 +39,9 @@ export default function Header({ toggleSidebar }: HeaderProps) {
     };
 
     return (
-        <header className="h-20 bg-surface dark:bg-dark-surface px-8 flex items-center justify-between shadow-sm sticky top-0 z-20 transition-colors duration-300 border-b border-transparent dark:border-dark-border">
+        <header className="h-20 bg-surface dark:bg-dark-surface px-4 sm:px-8 flex items-center justify-between shadow-sm sticky top-0 z-20 transition-colors duration-300 border-b border-transparent dark:border-dark-border">
             {/* Left: Toggle & Breadcrumbs */}
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-4 sm:gap-6">
                 <button
                     onClick={toggleSidebar}
                     className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500 dark:text-slate-400 lg:hidden"
@@ -49,7 +60,7 @@ export default function Header({ toggleSidebar }: HeaderProps) {
             </div>
 
             {/* Right: Actions */}
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-3 sm:gap-6">
                 {/* Search */}
                 <div className="hidden md:flex items-center bg-background dark:bg-dark-bg px-4 py-2.5 rounded-xl border border-transparent focus-within:border-primary/20 focus-within:ring-2 focus-within:ring-primary/10 transition-all w-64">
                     <Search size={18} className="text-slate-400 mr-2" />
@@ -70,14 +81,14 @@ export default function Header({ toggleSidebar }: HeaderProps) {
                 <div className="relative">
                     <button
                         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                        className="flex items-center gap-3 pl-6 border-l border-slate-100 dark:border-dark-border hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors py-1 rounded-l-none rounded-r-xl outline-none"
+                        className="flex items-center gap-3 pl-3 sm:pl-6 border-l border-slate-100 dark:border-dark-border hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors py-1 rounded-l-none rounded-r-xl outline-none"
                     >
-                        <div className="text-right hidden md:block">
-                            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Bartu S.</p>
-                            <p className="text-xs text-slate-400">Danışman</p>
+                        <div className="text-right hidden sm:block">
+                            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{displayName}</p>
+                            <p className="text-xs text-slate-400">{displayRole}</p>
                         </div>
                         <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-green-100 to-emerald-200 flex items-center justify-center border-2 border-white dark:border-slate-700 shadow-sm overflow-hidden text-green-700">
-                            <span className="font-bold text-sm">BS</span>
+                            <span className="font-bold text-sm">{displayInitials}</span>
                         </div>
                     </button>
 
@@ -92,11 +103,11 @@ export default function Header({ toggleSidebar }: HeaderProps) {
                                 {/* Header */}
                                 <div className="p-4 border-b border-slate-50 dark:border-dark-border flex items-center gap-4">
                                     <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-green-100 to-emerald-200 flex items-center justify-center text-green-700 font-bold text-lg">
-                                        BS
+                                        {displayInitials}
                                     </div>
-                                    <div>
-                                        <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">Bartu S.</h4>
-                                        <p className="text-xs text-slate-400">bartu@carbonnexus.com</p>
+                                    <div className="overflow-hidden">
+                                        <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm truncate">{displayName}</h4>
+                                        <p className="text-xs text-slate-400 truncate">{displayEmail}</p>
                                     </div>
                                 </div>
 

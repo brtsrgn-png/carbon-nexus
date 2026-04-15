@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Database, FileText, ChevronRight, Building2, Shield, LogOut, Factory, Leaf } from 'lucide-react';
+import { LayoutDashboard, Database, FileText, ChevronRight, Building2, Shield, LogOut, Factory, Leaf, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface SidebarProps {
     isOpen?: boolean;
+    onClose?: () => void;
 }
 
-export default function Sidebar({ isOpen: _isOpen }: SidebarProps) {
+export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     const { role, user, signOut } = useAuth();
     const location = useLocation();
 
@@ -37,17 +38,30 @@ export default function Sidebar({ isOpen: _isOpen }: SidebarProps) {
         setExpandedMenu(expandedMenu === menuId ? null : menuId);
     };
 
+    const handleLinkClick = () => {
+        if (onClose) onClose();
+    };
+
     return (
-        <aside className="w-72 bg-white dark:bg-dark-surface border-r border-slate-100 dark:border-dark-border flex flex-col h-screen fixed left-0 top-0 z-30 transition-colors duration-300">
+        <aside className={`w-72 bg-white dark:bg-dark-surface border-r border-slate-100 dark:border-dark-border flex flex-col h-screen fixed left-0 top-0 z-30 transition-transform duration-300 ${isOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
             {/* Logo Area */}
-            <div className="h-20 flex items-center gap-3 px-8 border-b border-slate-50 dark:border-dark-border/50">
-                <div className="w-10 h-10 bg-gradient-to-br from-green-600 to-emerald-400 rounded-xl flex items-center justify-center text-white shadow-lg shadow-green-500/20">
-                    <Leaf size={22} fill="currentColor" className="text-white" />
+            <div className="h-20 flex items-center justify-between px-8 border-b border-slate-50 dark:border-dark-border/50">
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-gradient-to-br from-green-600 to-emerald-400 rounded-xl flex items-center justify-center text-white shadow-lg shadow-green-500/20">
+                        <Leaf size={22} fill="currentColor" className="text-white" />
+                    </div>
+                    <div>
+                        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-none">Carbon<span className="text-primary dark:text-green-400">Nexus</span></h2>
+                        <p className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 tracking-widest uppercase mt-0.5">Sustainability OS</p>
+                    </div>
                 </div>
-                <div>
-                    <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-none">Carbon<span className="text-primary dark:text-green-400">Nexus</span></h2>
-                    <p className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 tracking-widest uppercase mt-0.5">Sustainability OS</p>
-                </div>
+                {/* Close button - only visible on mobile */}
+                <button
+                    onClick={onClose}
+                    className="lg:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors"
+                >
+                    <X size={20} />
+                </button>
             </div>
 
             {/* Navigation */}
@@ -55,7 +69,6 @@ export default function Sidebar({ isOpen: _isOpen }: SidebarProps) {
                 {menuItems.map((item: any) => {
                     if (item.children) {
                         const isExpanded = expandedMenu === item.id;
-                        // Check if any child is active
                         const isChildActive = item.children.some((child: any) => location.pathname === child.path);
                         const ParentIcon = item.icon;
 
@@ -82,6 +95,7 @@ export default function Sidebar({ isOpen: _isOpen }: SidebarProps) {
                                             <Link
                                                 key={child.path}
                                                 to={child.path}
+                                                onClick={handleLinkClick}
                                                 className={`flex items-center gap-2 pl-12 pr-4 py-2.5 rounded-lg text-sm transition-all duration-200 mb-1 ${isChildSelected
                                                     ? 'text-primary dark:text-green-400 bg-primary/5 dark:bg-green-400/10 font-medium'
                                                     : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
@@ -102,6 +116,7 @@ export default function Sidebar({ isOpen: _isOpen }: SidebarProps) {
                         <Link
                             key={item.path}
                             to={item.path}
+                            onClick={handleLinkClick}
                             className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 group relative ${isActive
                                 ? 'bg-primary text-white shadow-lg shadow-green-900/10'
                                 : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-primary dark:hover:text-green-400'

@@ -17,7 +17,7 @@ export const Layout = () => {
                 />
             )}
 
-            <Sidebar isOpen={sidebarOpen} />
+            <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
             <div className="flex-1 flex flex-col h-full w-full relative lg:ml-72 transition-all duration-300">
                 <Header toggleSidebar={() => setSidebarOpen(!sidebarOpen)} />

@@ -99,7 +99,7 @@ export default function Auth() {
                                     <select
                                         value={role}
                                         onChange={(e) => setRole(e.target.value as any)}
-                                        className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all bg-white"
+                                        className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all bg-white text-slate-800"
                                     >
                                         <option value="consultant">Danışman</option>
                                         <option value="client">Müşteri Temsilcisi</option>

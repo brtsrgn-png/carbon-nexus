@@ -88,7 +88,7 @@ export default function Auth() {
                                     <input
                                         type="text"
                                         required
-                                        className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                                        className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-slate-800 bg-white"
                                         placeholder="Ad Soyad"
                                         value={fullName}
                                         onChange={(e) => setFullName(e.target.value)}
@@ -113,7 +113,7 @@ export default function Auth() {
                             <input
                                 type="email"
                                 required
-                                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-slate-800 bg-white"
                                 placeholder="ornek@sirket.com"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
@@ -125,7 +125,7 @@ export default function Auth() {
                             <input
                                 type="password"
                                 required
-                                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-slate-800 bg-white"
                                 placeholder="••••••"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
@@ -133,7 +133,7 @@ export default function Auth() {
                         </div>
 
                         {message && (
-                            <div className="p-3 rounded-lg bg-red-50 text-red-600 text-sm border border-red-100">
+                            <div className={`p-3 rounded-lg text-sm border ${message.includes('başarılı') ? 'bg-green-50 text-green-600 border-green-100' : 'bg-red-50 text-red-600 border-red-100'}`}>
                                 {message}
                             </div>
                         )}

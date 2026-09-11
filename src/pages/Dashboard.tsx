@@ -5,6 +5,7 @@ import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement
 import { Line, Doughnut } from 'react-chartjs-2';
 import { Building2, Factory, Leaf, FileCheck } from 'lucide-react';
 import StatCard from '../components/ui/StatCard';
+import { sumByScope } from '../utils/emissionAggregations';
 
 // Register necessary Chart.js components
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, ArcElement, Filler);
@@ -72,12 +73,7 @@ export default function Dashboard() {
         });
 
         // 5. Scope Distribution
-        const scopeDist: Record<string, number> = { scope1: 0, scope2: 0, scope3: 0 };
-        entries.forEach((e: any) => {
-            if (scopeDist[e.scope_type] !== undefined) {
-                scopeDist[e.scope_type] += e.calculated_co2e;
-            }
-        });
+        const scopeDist = sumByScope(entries);
 
         setScopeData({
             labels: ['Kapsam 1', 'Kapsam 2', 'Kapsam 3'],

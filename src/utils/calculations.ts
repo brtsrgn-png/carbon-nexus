@@ -1,18 +1,23 @@
-// Basic Carbon Calculation Logic
+// Carbon Calculation Logic
 // Formula: Activity Data * Emission Factor = tCO2e
 
-export const calculateCo2 = (quantity: number, factorValue: number): number => {
-    if (quantity < 0 || factorValue < 0) return 0;
-    // Result is in tonnes of CO2e
-    // If factor is kgCO2e/unit, divide by 1000
-    // But generally factors in databases are stored normalized.
-    // For this simplified demo, we assume the output of multiplication is the direct tCO2e 
-    // OR we need to know the unit of the factor.
+export interface EmissionFactorLike {
+    factor_value: number;
+    unit_multiplier?: number | null;
+    factor_basis?: 'kg' | 'ton' | null;
+}
 
-    // Let's assume standard: Factor is 'kg CO2e per unit'
-    // So we divide by 1000 to get Tonnes.
+export const calculateCo2 = (quantity: number, factor: EmissionFactorLike): number => {
+    if (quantity < 0 || factor.factor_value < 0) return 0;
 
-    // Example: 1000 kWh * 0.44 kg/kWh = 440 kg = 0.44 tonnes
+    // 1. Convert the entered quantity into the unit the factor was authored against
+    // (e.g. kWh -> MWh for electricity, unit_multiplier = 0.001).
+    const converted = quantity * (factor.unit_multiplier ?? 1);
 
-    return (quantity * factorValue) / 1000;
+    // 2. Multiply by the factor.
+    const co2 = converted * factor.factor_value;
+
+    // 3. factor_basis tells us whether factor_value already yields tonnes,
+    // or needs a kg -> tonne conversion.
+    return factor.factor_basis === 'ton' ? co2 : co2 / 1000;
 };

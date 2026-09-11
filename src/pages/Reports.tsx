@@ -1,19 +1,58 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
+import { useCompanies } from '../hooks/useCompanies';
 import { jsPDF } from 'jspdf';
 import { Download, Building, Filter, Calendar } from 'lucide-react';
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, ArcElement, Filler } from 'chart.js';
+import { Line, Doughnut, Bar } from 'react-chartjs-2';
+import { sumByScope, sumByPeriod, sumBySource } from '../utils/emissionAggregations';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, ArcElement, Filler);
+
+const chartOptions: any = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: { display: false },
+        tooltip: {
+            backgroundColor: '#1E293B',
+            padding: 12,
+            titleFont: { family: 'Inter', size: 13 },
+            bodyFont: { family: 'Inter', size: 13 },
+            cornerRadius: 8,
+            displayColors: false,
+        }
+    },
+    scales: {
+        x: {
+            grid: { display: false },
+            ticks: { font: { family: 'Inter' }, color: '#94a3b8' }
+        },
+        y: {
+            border: { dash: [4, 4] },
+            grid: { color: '#f1f5f9', drawBorder: false },
+            ticks: { font: { family: 'Inter' }, color: '#94a3b8' }
+        }
+    }
+};
+
+const formatPeriodLabel = (period: string) => {
+    const [year, month] = period.split('-');
+    const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    return `${months[Number(month) - 1]} ${year}`;
+};
 
 export default function Reports() {
-    const { user } = useAuth();
-    const [companies, setCompanies] = useState<any[]>([]);
+    const { companies } = useCompanies();
     const [selectedCompany, setSelectedCompany] = useState<string>('');
     const [reportData, setReportData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        fetchCompanies();
-    }, [user]);
+        if (companies.length > 0 && !selectedCompany) {
+            setSelectedCompany(companies[0].id);
+        }
+    }, [companies]);
 
     useEffect(() => {
         if (selectedCompany) {
@@ -22,12 +61,6 @@ export default function Reports() {
             setReportData([]);
         }
     }, [selectedCompany]);
-
-    const fetchCompanies = async () => {
-        const { data } = await supabase.from('companies').select('*').eq('consultant_id', user!.id);
-        setCompanies(data || []);
-        if (data && data.length > 0) setSelectedCompany(data[0].id);
-    };
 
     const fetchReportData = async (companyId: string) => {
         setLoading(true);
@@ -40,6 +73,49 @@ export default function Reports() {
 
         setReportData(data || []);
         setLoading(false);
+    };
+
+    const scopeTotals = sumByScope(reportData);
+    const scopeChartData = {
+        labels: ['Kapsam 1', 'Kapsam 2', 'Kapsam 3'],
+        datasets: [{
+            data: [scopeTotals.scope1, scopeTotals.scope2, scopeTotals.scope3],
+            backgroundColor: ['#ef4444', '#f59e0b', '#3b82f6'],
+            borderWidth: 0,
+            hoverOffset: 4,
+        }],
+    };
+    const hasScopeData = scopeChartData.datasets[0].data.some((d) => d > 0);
+
+    const periodTotals = sumByPeriod(reportData);
+    const trendChartData = {
+        labels: periodTotals.map(p => formatPeriodLabel(p.period)),
+        datasets: [{
+            label: 'Toplam Emisyon',
+            data: periodTotals.map(p => p.total),
+            fill: true,
+            backgroundColor: 'rgba(45, 90, 39, 0.1)',
+            borderColor: '#2D5A27',
+            borderWidth: 2,
+            tension: 0.4,
+            pointBackgroundColor: '#FFFFFF',
+            pointBorderColor: '#2D5A27',
+            pointBorderWidth: 2,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+        }],
+    };
+
+    const sourceTotals = sumBySource(reportData);
+    const sourceChartData = {
+        labels: sourceTotals.map(s => s.source),
+        datasets: [{
+            label: 'Toplam Emisyon (tCO2e)',
+            data: sourceTotals.map(s => s.total),
+            backgroundColor: '#2D5A27',
+            borderRadius: 6,
+            maxBarThickness: 28,
+        }],
     };
 
     const generatePDF = () => {
@@ -158,6 +234,49 @@ export default function Reports() {
                     <Download size={18} />
                     PDF İndir
                 </button>
+            </div>
+
+            {/* Visual Report Templates */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div className="lg:col-span-2 bg-surface dark:bg-dark-surface p-6 rounded-2xl shadow-card border border-slate-100 dark:border-dark-border">
+                    <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-6">Aylık / Yıllık Emisyon Trendi</h3>
+                    <div className="h-[280px] w-full">
+                        {periodTotals.length > 0 ? (
+                            <Line data={trendChartData} options={chartOptions} />
+                        ) : (
+                            <div className="h-full flex items-center justify-center text-slate-400">Görüntülenecek trend verisi yok</div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="bg-surface dark:bg-dark-surface p-6 rounded-2xl shadow-card border border-slate-100 dark:border-dark-border">
+                    <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-6">Kapsam Dağılımı</h3>
+                    <div className="h-[220px] flex items-center justify-center relative">
+                        {hasScopeData ? (
+                            <Doughnut
+                                data={scopeChartData}
+                                options={{
+                                    maintainAspectRatio: false,
+                                    cutout: '75%',
+                                    plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } } }
+                                }}
+                            />
+                        ) : (
+                            <div className="text-slate-400">Veri yok</div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="lg:col-span-3 bg-surface dark:bg-dark-surface p-6 rounded-2xl shadow-card border border-slate-100 dark:border-dark-border">
+                    <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-6">Kaynak Bazlı En Büyük Emisyonlar</h3>
+                    <div className="h-[280px] w-full">
+                        {sourceTotals.length > 0 ? (
+                            <Bar data={sourceChartData} options={chartOptions} />
+                        ) : (
+                            <div className="h-full flex items-center justify-center text-slate-400">Görüntülenecek veri yok</div>
+                        )}
+                    </div>
+                </div>
             </div>
 
             {/* Data Table */}

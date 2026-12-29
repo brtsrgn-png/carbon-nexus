@@ -2,24 +2,14 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { Download, Building } from 'lucide-react';
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
-
-interface SkdmReportData {
-    period_start: string;
-    period_end: string;
-    product_name: string;
-    cn_code: string;
-    production_quantity: number;
-    total_emissions: number;
-    embedded_emissions: number; // tCO2e / ton product
-}
+import { SKDM_DRAFT_NOTE } from '../../utils/reportData';
+import type { SkdmRow } from '../../utils/pdfReports';
 
 export default function SkdmReport() {
     const { user } = useAuth();
     const [companies, setCompanies] = useState<any[]>([]);
     const [selectedCompany, setSelectedCompany] = useState<string>('');
-    const [reportData, setReportData] = useState<SkdmReportData[]>([]);
+    const [reportData, setReportData] = useState<SkdmRow[]>([]);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
@@ -101,32 +91,19 @@ export default function SkdmReport() {
         }
     };
 
-    const generateSkdmPdf = () => {
+    const generateSkdmPdf = async () => {
         const company = companies.find(c => c.id === selectedCompany);
-        const doc = new jsPDF();
-
-        doc.setFontSize(20);
-        doc.text("SKDM (CBAM) Emisyon Raporu", 14, 20);
-
-        doc.setFontSize(12);
-        doc.text(`Şirket: ${company?.name}`, 14, 30);
-        doc.text(`Tarih: ${new Date().toLocaleDateString()}`, 14, 36);
-
-        // @ts-ignore
-        doc.autoTable({
-            startY: 45,
-            head: [['Ürün', 'GTİP', 'Dönem', 'Üretim (Ton)', 'Toplam Emisyon (tCO2e)', 'Gömülü Emisyon (tCO2e/ton)']],
-            body: reportData.map(r => [
-                r.product_name,
-                r.cn_code,
-                `${new Date(r.period_start).toLocaleDateString()} - ${new Date(r.period_end).toLocaleDateString()}`,
-                r.production_quantity.toFixed(2),
-                r.total_emissions.toFixed(2),
-                r.embedded_emissions.toFixed(4)
-            ]),
-        });
-
-        doc.save("SKDM_Raporu.pdf");
+        if (!company) return;
+        try {
+            const [{ buildSkdmReport }, { loadPdfFonts }] = await Promise.all([
+                import('../../utils/pdfReports'),
+                import('../../utils/pdfFonts'),
+            ]);
+            buildSkdmReport(company.name, reportData, new Date(), await loadPdfFonts()).save('SKDM_Raporu_Taslak.pdf');
+        } catch (error) {
+            console.error('PDF error:', error);
+            alert('PDF hazırlanamadı. Tekrar deneyin.');
+        }
     };
 
     return (
@@ -135,7 +112,7 @@ export default function SkdmReport() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">SKDM Raporu</h1>
-                    <p className="text-slate-500 dark:text-slate-400 text-sm">Sınırda Karbon Düzenleme Mekanizması uyumlu raporlama.</p>
+                    <p className="text-slate-500 dark:text-slate-400 text-sm">Sınırda Karbon Düzenleme Mekanizması için taslak hesap.</p>
                 </div>
                 <button
                     onClick={generateSkdmPdf}
@@ -146,6 +123,10 @@ export default function SkdmReport() {
                     SKDM Raporu İndir (PDF)
                 </button>
             </div>
+
+            <p role="note" className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-sm text-amber-900 dark:text-amber-200">
+                {SKDM_DRAFT_NOTE}
+            </p>
 
             {/* Controls */}
             <div className="bg-surface dark:bg-dark-surface p-4 rounded-xl border border-slate-100 dark:border-dark-border flex items-center gap-4">

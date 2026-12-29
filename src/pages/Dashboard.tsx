@@ -6,6 +6,7 @@ import { Line, Doughnut } from 'react-chartjs-2';
 import { Building2, Factory, Leaf, FileCheck } from 'lucide-react';
 import StatCard from '../components/ui/StatCard';
 import { sumByScope } from '../utils/emissionAggregations';
+import { formatNumber } from '../utils/reportData';
 
 // Register necessary Chart.js components
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, ArcElement, Filler);
@@ -138,10 +139,10 @@ export default function Dashboard() {
             </div>
 
             {/* Stats Cards Row */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
                 <StatCard
                     label="Toplam Emisyon"
-                    value={stats.totalCo2.toFixed(2)}
+                    value={formatNumber(stats.totalCo2)}
                     subValue="tCO2e"
                     icon={Leaf}
                     color="green"
@@ -215,7 +216,7 @@ export default function Dashboard() {
                             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                                 <div className="text-center">
                                     <p className="text-xs text-slate-400">Toplam</p>
-                                    <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{stats.totalCo2.toFixed(0)}</p>
+                                    <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{formatNumber(stats.totalCo2, 0)}</p>
                                 </div>
                             </div>
                         )}

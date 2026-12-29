@@ -5,20 +5,15 @@ interface StatCardProps {
     value: string | number;
     subValue?: string;
     icon: LucideIcon;
-    color: 'green' | 'blue' | 'amber' | 'purple'; // Restricted to theme colors
-    trend?: {
-        value: number;
-        isPositive: boolean;
-    };
+    color: 'green' | 'blue' | 'amber'; // Restricted to theme colors
 }
 
-export default function StatCard({ label, value, subValue, icon: Icon, color, trend }: StatCardProps) {
+export default function StatCard({ label, value, subValue, icon: Icon, color }: StatCardProps) {
 
     const colorStyles = {
         green: 'bg-green-50 text-green-600',
         blue: 'bg-blue-50 text-blue-600',
         amber: 'bg-amber-50 text-amber-600',
-        purple: 'bg-purple-50 text-purple-600',
     };
 
     return (
@@ -34,12 +29,6 @@ export default function StatCard({ label, value, subValue, icon: Icon, color, tr
                 <span className="min-w-0 break-words">{value}</span>
                 {subValue && <span className="text-sm font-normal text-slate-400">{subValue}</span>}
             </h3>
-            {trend && (
-                <div className={`flex items-center gap-1 text-xs font-medium mt-2 ${trend.isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'}`}>
-                    <span>{trend.isPositive ? '+' : ''}{trend.value}%</span>
-                    <span className="text-slate-400 dark:text-slate-500">geçen haftaya göre</span>
-                </div>
-            )}
         </div>
     );
 }

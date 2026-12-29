@@ -69,7 +69,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
 
     const signOut = async () => {
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+            // Supabase keeps the session when the server is unreachable, so end it on this device
+            const projectRef = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split('.')[0];
+            localStorage.removeItem(`sb-${projectRef}-auth-token`);
+            window.location.assign('/login');
+        }
     };
 
     return (

@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, ArcElement, Filler } from 'chart.js';
 import { Line, Doughnut } from 'react-chartjs-2';
-import { Building2, Factory, Leaf, FileCheck } from 'lucide-react';
+import { Building2, Factory, Leaf } from 'lucide-react';
 import StatCard from '../components/ui/StatCard';
 import { sumByScope } from '../utils/emissionAggregations';
 import { formatNumber } from '../utils/reportData';
@@ -139,14 +139,13 @@ export default function Dashboard() {
             </div>
 
             {/* Stats Cards Row */}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <StatCard
                     label="Toplam Emisyon"
                     value={formatNumber(stats.totalCo2)}
                     subValue="tCO2e"
                     icon={Leaf}
                     color="green"
-                    trend={{ value: 12, isPositive: false }} // Fake trend for UI demo
                 />
                 <StatCard
                     label="Aktif Şirketler"
@@ -159,13 +158,6 @@ export default function Dashboard() {
                     value={stats.entryCount}
                     icon={Factory}
                     color="amber"
-                />
-                <StatCard
-                    label="Tamamlanan Raporlar"
-                    value="3"
-                    icon={FileCheck}
-                    color="purple"
-                    trend={{ value: 100, isPositive: true }}
                 />
             </div>
 

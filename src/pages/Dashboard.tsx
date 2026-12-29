@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, ArcElement, Filler } from 'chart.js';
-import { Line, Doughnut } from 'react-chartjs-2';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement } from 'chart.js';
+import { Bar, Doughnut } from 'react-chartjs-2';
 import { Building2, Factory, Leaf } from 'lucide-react';
 import StatCard from '../components/ui/StatCard';
-import { sumByScope } from '../utils/emissionAggregations';
-import { formatNumber } from '../utils/reportData';
+import { monthlyTrend, sumByScope, type AggregatableEntry } from '../utils/emissionAggregations';
+import { formatNumber, formatPeriodLabel } from '../utils/reportData';
 
 // Register necessary Chart.js components
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, ArcElement, Filler);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
 
 export default function Dashboard() {
     const { role, user } = useAuth();
-    const [stats, setStats] = useState({ totalCo2: 0, companyCount: 0, entryCount: 0 });
-    const [chartData, setChartData] = useState<any>(null);
-    const [scopeData, setScopeData] = useState<any>(null);
+    const [companyCount, setCompanyCount] = useState(0);
+    const [entries, setEntries] = useState<AggregatableEntry[]>([]);
+    const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [trendRange, setTrendRange] = useState<'6' | '12' | 'all'>('12');
 
     useEffect(() => {
         if (user) {
@@ -24,73 +25,46 @@ export default function Dashboard() {
     }, [user]);
 
     const fetchDashboardData = async () => {
-        // 1. Fetch Companies
         let query = supabase.from('companies').select('*');
         if (role === 'consultant') {
             query = query.eq('consultant_id', user!.id);
         }
-        const { data: companiesData } = await query;
-        const companyList = companiesData || [];
+        const [companiesResult, entriesResult] = await Promise.all([
+            query,
+            supabase.from('emission_entries').select('calculated_co2e, scope_type, period_year, period_month'),
+        ]);
+        if (companiesResult.error || entriesResult.error) {
+            setStatus('error');
+            return;
+        }
+        setCompanyCount(companiesResult.data.length);
+        setEntries(entriesResult.data as AggregatableEntry[]);
+        setStatus('ready');
+    };
 
-        // 2. Fetch Emission Entries
-        let entriesQuery = supabase.from('emission_entries').select('*, companies(name)');
-        const { data: entriesData } = await entriesQuery;
-        const entries = entriesData || [];
+    const totalCo2 = entries.reduce((sum, entry) => sum + entry.calculated_co2e, 0);
+    const show = (value: string | number) => (status === 'ready' ? value : '-');
+    const emptyText = (text: string) => ({ loading: 'Yükleniyor...', error: 'Yüklenemedi', ready: text })[status];
 
-        // 3. Calculate Stats
-        const totalCo2 = entries.reduce((acc: number, curr: any) => acc + curr.calculated_co2e, 0);
+    const trend = monthlyTrend(entries, trendRange === 'all' ? 'all' : Number(trendRange));
+    const hasTrend = trend.some(({ total }) => total !== null);
+    const trendData = {
+        labels: trend.map(({ period }) => formatPeriodLabel(period)),
+        datasets: [{
+            label: 'Toplam Emisyon',
+            data: trend.map(({ total }) => total),
+            backgroundColor: '#4d9a43',
+            borderRadius: 6,
+            maxBarThickness: 40,
+        }],
+    };
 
-        setStats({
-            totalCo2: totalCo2,
-            companyCount: companyList.length,
-            entryCount: entries.length,
-        });
-
-        // 4. Prepare Chart Data (Total CO2 per Company) - Changed to Line Area Chart for Duralux look
-        const co2ByCompany: Record<string, number> = {};
-        entries.forEach((e: any) => {
-            const name = e.companies?.name || 'Bilinmeyen';
-            co2ByCompany[name] = (co2ByCompany[name] || 0) + e.calculated_co2e;
-        });
-
-        setChartData({
-            labels: Object.keys(co2ByCompany),
-            datasets: [
-                {
-                    label: 'Toplam Emisyon',
-                    data: Object.values(co2ByCompany),
-                    fill: true,
-                    backgroundColor: 'rgba(45, 90, 39, 0.1)', // Duralux style gradient-like fill
-                    borderColor: '#2D5A27',
-                    borderWidth: 2,
-                    tension: 0.4, // Curved lines
-                    pointBackgroundColor: '#FFFFFF',
-                    pointBorderColor: '#2D5A27',
-                    pointBorderWidth: 2,
-                    pointRadius: 4,
-                    pointHoverRadius: 6,
-                },
-            ],
-        });
-
-        // 5. Scope Distribution
-        const scopeDist = sumByScope(entries);
-
-        setScopeData({
-            labels: ['Kapsam 1', 'Kapsam 2', 'Kapsam 3'],
-            datasets: [
-                {
-                    data: [scopeDist.scope1, scopeDist.scope2, scopeDist.scope3],
-                    backgroundColor: [
-                        '#ef4444',
-                        '#f59e0b',
-                        '#3b82f6',
-                    ],
-                    borderWidth: 0,
-                    hoverOffset: 4,
-                },
-            ],
-        });
+    const scopeTotals = sumByScope(entries);
+    const scopeValues = [scopeTotals.scope1, scopeTotals.scope2, scopeTotals.scope3];
+    const hasScopes = scopeValues.some((value) => value > 0);
+    const scopeData = {
+        labels: ['Kapsam 1', 'Kapsam 2', 'Kapsam 3'],
+        datasets: [{ data: scopeValues, backgroundColor: ['#ef4444', '#f59e0b', '#3b82f6'], borderWidth: 0, hoverOffset: 4 }],
     };
 
     const chartOptions: any = {
@@ -107,6 +81,7 @@ export default function Dashboard() {
                 bodyFont: { family: 'Inter', size: 13 },
                 cornerRadius: 8,
                 displayColors: false,
+                callbacks: { label: (item: { parsed: { y: number } }) => `${formatNumber(item.parsed.y)} tCO2e` },
             }
         },
         scales: {
@@ -115,6 +90,8 @@ export default function Dashboard() {
                 ticks: { font: { family: 'Inter' }, color: '#94a3b8' }
             },
             y: {
+                beginAtZero: true,
+                title: { display: true, text: 'tCO2e', color: '#94a3b8', font: { family: 'Inter' } },
                 border: { dash: [4, 4] },
                 grid: { color: '#f1f5f9', drawBorder: false }, // Soft grid
                 ticks: { font: { family: 'Inter' }, color: '#94a3b8' }
@@ -138,24 +115,30 @@ export default function Dashboard() {
                 </button>
             </div>
 
+            {status === 'error' && (
+                <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
+                    Veriler yüklenemedi. Bağlantınızı kontrol edip "Verileri Yenile" düğmesine basın.
+                </p>
+            )}
+
             {/* Stats Cards Row */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <StatCard
                     label="Toplam Emisyon"
-                    value={formatNumber(stats.totalCo2)}
+                    value={show(formatNumber(totalCo2))}
                     subValue="tCO2e"
                     icon={Leaf}
                     color="green"
                 />
                 <StatCard
                     label="Aktif Şirketler"
-                    value={stats.companyCount}
+                    value={show(companyCount)}
                     icon={Building2}
                     color="blue"
                 />
                 <StatCard
                     label="Veri Girişleri"
-                    value={stats.entryCount}
+                    value={show(entries.length)}
                     icon={Factory}
                     color="amber"
                 />
@@ -167,19 +150,24 @@ export default function Dashboard() {
                 <div className="lg:col-span-2 bg-surface dark:bg-dark-surface p-6 rounded-2xl shadow-card border border-slate-100 dark:border-dark-border">
                     <div className="flex items-center justify-between mb-6">
                         <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">Emisyon Trendi</h3>
-                        <select className="bg-slate-50 dark:bg-slate-800 border-none text-xs text-slate-500 dark:text-slate-400 rounded-lg px-2 py-1 outline-none cursor-pointer">
-                            <option>Son 12 Ay</option>
-                            <option>Son 30 Gün</option>
+                        <select
+                            aria-label="Trend dönemi"
+                            value={trendRange}
+                            onChange={(e) => setTrendRange(e.target.value as typeof trendRange)}
+                            className="bg-slate-50 dark:bg-slate-800 border-none text-xs text-slate-500 dark:text-slate-400 rounded-lg px-2 py-1 outline-none cursor-pointer">
+                            <option value="6">Son 6 Ay</option>
+                            <option value="12">Son 12 Ay</option>
+                            <option value="all">Tüm Dönemler</option>
                         </select>
                     </div>
 
                     <div className="h-[300px] w-full">
-                        {chartData && chartData.labels.length > 0 ? (
-                            <Line data={chartData} options={chartOptions} />
+                        {hasTrend ? (
+                            <Bar data={trendData} options={chartOptions} />
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-slate-400">
                                 <Leaf size={48} className="mb-2 opacity-10" />
-                                <p>Görüntülenecek trend verisi yok</p>
+                                <p>{emptyText('Bu dönemde kayıt yok')}</p>
                             </div>
                         )}
                     </div>
@@ -189,7 +177,7 @@ export default function Dashboard() {
                 <div className="bg-surface dark:bg-dark-surface p-6 rounded-2xl shadow-card border border-slate-100 dark:border-dark-border">
                     <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-6">Kapsam Dağılımı</h3>
                     <div className="h-[250px] flex items-center justify-center relative">
-                        {scopeData && scopeData.datasets[0].data.some((d: number) => d > 0) ? (
+                        {hasScopes ? (
                             <Doughnut
                                 data={scopeData}
                                 options={{
@@ -200,15 +188,15 @@ export default function Dashboard() {
                             />
                         ) : (
                             <div className="flex flex-col items-center justify-center text-slate-400">
-                                <p>Veri yok</p>
+                                <p>{emptyText('Veri yok')}</p>
                             </div>
                         )}
                         {/* Center Text for Doughnut */}
-                        {scopeData && scopeData.datasets[0].data.some((d: number) => d > 0) && (
+                        {hasScopes && (
                             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                                 <div className="text-center">
                                     <p className="text-xs text-slate-400">Toplam</p>
-                                    <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{formatNumber(stats.totalCo2, 0)}</p>
+                                    <p className="text-xl font-bold text-slate-800 dark:text-slate-100">{formatNumber(totalCo2, 0)}</p>
                                 </div>
                             </div>
                         )}

@@ -31,6 +31,26 @@ export const sumByPeriod = (entries: AggregatableEntry[]) => {
         .map(([period, total]) => ({ period, total }));
 };
 
+const monthKey = (index: number) => `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+const monthIndex = (period: string) => Number(period.slice(0, 4)) * 12 + Number(period.slice(5)) - 1;
+
+/**
+ * Every month in order, including the ones without entries (total: null, which is not the same as zero emission).
+ * `months` counts back from the current month; 'all' runs from the first to the last recorded month.
+ */
+export const monthlyTrend = (entries: AggregatableEntry[], months: number | 'all', now = new Date()) => {
+    const recorded = sumByPeriod(entries);
+    if (recorded.length === 0) return [];
+    const totals = new Map(recorded.map(({ period, total }) => [period, total]));
+    const current = now.getFullYear() * 12 + now.getMonth();
+    const first = months === 'all' ? monthIndex(recorded[0].period) : current - months + 1;
+    const last = months === 'all' ? monthIndex(recorded[recorded.length - 1].period) : current;
+    return Array.from({ length: last - first + 1 }, (_, i) => {
+        const period = monthKey(first + i);
+        return { period, total: totals.get(period) ?? null };
+    });
+};
+
 export const sumBySource = (entries: AggregatableEntry[], topN = 8) => {
     const totals: Record<string, number> = {};
     entries.forEach((e) => {

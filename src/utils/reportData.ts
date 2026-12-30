@@ -49,6 +49,9 @@ export const SCOPE_LABELS = { scope1: 'Kapsam 1', scope2: 'Kapsam 2', scope3: 'K
 export const formatNumber = (value: number, digits = 2) =>
     value.toLocaleString('tr-TR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
+/** Quantities keep their small decimals, e.g. 0,0125 ton. */
+export const formatQuantity = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 6 });
+
 export const entryName = (entry: ReportEntry) => entry.factor_name ?? entry.emission_factors?.source_name ?? '-';
 export const entryUnit = (entry: ReportEntry) => entry.factor_unit ?? entry.emission_factors?.unit ?? '';
 
@@ -76,7 +79,7 @@ export const listFactorSources = (entries: ReportEntry[]): FactorSourceRow[] => 
                 unit: entryUnit(entry),
             }) : '-',
             source: sourced
-                ? `${entry.factor_publication}, ${entry.factor_year}${entry.factor_region ? ` (${entry.factor_region})` : ''}`
+                ? `${entry.factor_publication}, ${entry.factor_year} (${entry.factor_region ?? 'elle girildi'})`
                 : 'Kaynak belirtilmemiş',
             url: sourced ? entry.factor_url ?? null : null,
         };

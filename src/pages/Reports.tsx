@@ -5,7 +5,7 @@ import { Download, Building, Calendar } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, ArcElement, Filler } from 'chart.js';
 import { Line, Doughnut, Bar } from 'react-chartjs-2';
 import { sumByScope, sumByPeriod, sumBySource } from '../utils/emissionAggregations';
-import { SCOPE_LABELS, entryName, entryPeriod, entryUnit, filterByPeriod, formatNumber, formatPeriodLabel, hasFactorSource, type ReportEntry } from '../utils/reportData';
+import { SCOPE_LABELS, entryName, entryPeriod, entryUnit, filterByPeriod, formatNumber, formatPeriodLabel, formatQuantity, hasFactorSource, type ReportEntry } from '../utils/reportData';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, ArcElement, Filler);
 
@@ -292,11 +292,13 @@ export default function Reports() {
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 text-slate-600 dark:text-slate-300 text-sm">
-                                            {row.quantity.toLocaleString('tr-TR')} <span className="text-xs text-slate-400 ml-0.5">{entryUnit(row)}</span>
+                                            {formatQuantity(row.quantity)} <span className="text-xs text-slate-400 ml-0.5">{entryUnit(row)}</span>
                                         </td>
                                         <td className="px-6 py-4 text-slate-600 dark:text-slate-300 text-xs">
                                             {hasFactorSource(row)
-                                                ? <a href={row.factor_url ?? undefined} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{row.factor_publication}, {row.factor_year}</a>
+                                                ? row.factor_url
+                                                    ? <a href={row.factor_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{row.factor_publication}, {row.factor_year}</a>
+                                                    : <span className="break-words">{row.factor_publication}, {row.factor_year} (elle girildi)</span>
                                                 : 'Kaynak belirtilmemiş'}
                                         </td>
                                         <td className="px-6 py-4 text-right font-bold text-slate-800 dark:text-slate-100">

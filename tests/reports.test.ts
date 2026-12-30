@@ -12,9 +12,9 @@ const entry = (values: Partial<ReportEntry>): ReportEntry => ({
     factor_url: 'https://enerji.gov.tr/', ...values,
 });
 const gas = entry({
-    quantity: 8500, calculated_co2e: 17.423895, scope_type: 'scope1', period_month: 2, factor_name: 'Doğalgaz', factor_unit: 'm3',
-    factor_value: 2.04987, factor_unit_multiplier: 1, factor_basis: 'kg', factor_year: 2026, factor_region: 'UK',
-    factor_publication: 'UK Government GHG Conversion Factors for Company Reporting',
+    quantity: 8500, calculated_co2e: 16.40874, scope_type: 'scope1', period_month: 2, factor_name: 'Doğalgaz', factor_unit: 'm3',
+    factor_value: 1.93044, factor_unit_multiplier: 1, factor_basis: 'kg', factor_year: 2024, factor_region: null, factor_url: null,
+    factor_publication: 'Tedarikçi beyanı',
 });
 const old = entry({
     calculated_co2e: 5.72, quantity: 5200, scope_type: 'scope3', period_year: 2025, period_month: 12, factor_name: null, factor_unit: null,
@@ -40,7 +40,7 @@ describe('rapor verisi', () => {
     });
     it('kapsam toplamları süzülen kayıtların toplamıdır', () => {
         const totals = sumByScope(filterByPeriod(entries, '2026-01', '2026-12'));
-        expect(totals.scope1).toBeCloseTo(17.423895, 10);
+        expect(totals.scope1).toBeCloseTo(16.40874, 10);
         expect(totals.scope2).toBeCloseTo(69.31, 10);
         expect(totals.scope3).toBe(0);
     });
@@ -52,9 +52,10 @@ describe('rapor verisi', () => {
     it('faktör kaynaklarını tekrarsız listeler, bilinmeyeni belirtir', () => {
         const rows = listFactorSources([...entries, entry({ period_month: 3 })]);
         expect(rows.map(r => [r.name, r.factor])).toEqual([
-            ['Doğalgaz', '2,04987 kg CO2e/m3'], ['Elektrik (Şebeke) - Dağıtım hattı', '0,478 tCO2e/MWh'], ['Giden Atıklar', '-'],
+            ['Doğalgaz', '1,93044 kg CO2e/m3'], ['Elektrik (Şebeke) - Dağıtım hattı', '0,478 tCO2e/MWh'], ['Giden Atıklar', '-'],
         ]);
-        expect(rows[0].source).toContain('2026 (UK)');
+        expect(rows[0].source).toBe('Tedarikçi beyanı, 2024 (elle girildi)');
+        expect(rows[1].source).toContain('2022 (TR)');
         expect(rows[2].source).toBe('Kaynak belirtilmemiş');
     });
 });

@@ -3,7 +3,7 @@ import { autoTable } from 'jspdf-autotable';
 import { sumByScope } from './emissionAggregations';
 import {
     SCOPE_LABELS, SKDM_DRAFT_NOTE, describeRange, entryName, entryPeriod, entryUnit, formatNumber,
-    formatPeriodLabel, listFactorSources, type ReportEntry,
+    formatPeriodLabel, formatQuantity, listFactorSources, type ReportEntry,
 } from './reportData';
 
 // The built-in PDF fonts have no ş, ğ, ı or İ, so Inter is embedded.
@@ -108,7 +108,7 @@ export const buildEmissionReport = ({ company, entries, from, to, date }: Emissi
             formatPeriodLabel(entryPeriod(entry)),
             entryName(entry),
             SCOPE_LABELS[entry.scope_type],
-            `${entry.quantity.toLocaleString('tr-TR')} ${entryUnit(entry)}`,
+            `${formatQuantity(entry.quantity)} ${entryUnit(entry)}`,
             formatNumber(entry.calculated_co2e, 4),
         ]),
         columnStyles: { 3: { halign: 'right' }, 4: { halign: 'right' } },

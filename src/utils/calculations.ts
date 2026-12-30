@@ -9,8 +9,13 @@ export interface EmissionFactorLike {
     factor_basis?: 'kg' | 'ton' | null;
 }
 
-export interface EmissionFactor extends EmissionFactorLike {
+/** [unit, how many base units it equals]; null means selectable, but no conversion or suggestion. */
+export type UnitOption = [unit: string, ratio: number | null];
+
+/** A selectable emission source. Its factor_value is only a suggestion, null when no Turkish value is published. */
+export interface EmissionFactor extends Omit<EmissionFactorLike, 'factor_value'> {
     id: number;
+    factor_value: number | null;
     source_name: string;
     unit: string;
     year: number | null;
@@ -22,6 +27,8 @@ export interface EmissionFactor extends EmissionFactorLike {
     source_url?: string | null;
     source_note?: string | null;
     is_active?: boolean;
+    unit_options?: UnitOption[] | null;
+    scope3_category?: number | null;
 }
 
 export const calculateCo2 = (quantity: number, factor: EmissionFactorLike): number => {
@@ -39,9 +46,27 @@ export const calculateCo2 = (quantity: number, factor: EmissionFactorLike): numb
     return factor.factor_basis === 'ton' ? co2 : co2 / 1000;
 };
 
-/** A factor may be used for new entries only when its published source is known. */
-export const isUsableFactor = (factor: EmissionFactor): boolean =>
-    factor.is_active === true && !!factor.source_publication && !!factor.year;
+/** Sources open for new entries; unit_options arrives with turkiye_factors_and_units.sql. */
+export const isUsableSource = (source: EmissionFactor): boolean =>
+    source.is_active === true && !!source.unit_options?.length;
+
+const trim = (value: number) => Number(value.toPrecision(10)); // Drops floating point noise
+
+/** Published factor per selected unit, or null when there is none for that unit. */
+export const suggestFactor = (source: EmissionFactor, unit: string): { value: number; basis: 'kg' | 'ton' } | null => {
+    const ratio = source.unit_options?.find(([name]) => name === unit)?.[1];
+    if (source.factor_value === null || !source.source_publication || !source.year || ratio == null) return null;
+    const inTons = source.factor_basis === 'ton';
+    const kg = ratio * (source.unit_multiplier ?? 1) * source.factor_value * (inTons ? 1000 : 1);
+    return inTons && kg >= 100 ? { value: trim(kg / 1000), basis: 'ton' } : { value: trim(kg), basis: 'kg' };
+};
+
+/** Same quantity in another unit, or null when the units cannot be converted. */
+export const convertQuantity = (quantity: number, from: string, to: string, options: UnitOption[]): number | null => {
+    const ratio = (unit: string) => options.find(([name]) => name === unit)?.[1];
+    const [fromRatio, toRatio] = [ratio(from), ratio(to)];
+    return fromRatio && toRatio ? trim(quantity * fromRatio / toRatio) : null;
+};
 
 /** Factor in the unit it was published in, e.g. "0,478 tCO2e/MWh". */
 export const describeFactor = (factor: EmissionFactorLike & { unit: string }): string => {

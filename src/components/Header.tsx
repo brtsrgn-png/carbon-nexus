@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Bell, Search, Menu, User, Moon, Sun, LogOut } from 'lucide-react';
+import { getUserDisplay } from '../utils/userDisplay';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLocation } from 'react-router-dom';
@@ -18,13 +19,7 @@ export default function Header({ toggleSidebar }: HeaderProps) {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
     // Derive display values from auth context
-    const displayName = fullName || user?.email?.split('@')[0] || 'Kullanıcı';
-    const displayInitials = displayName
-        .split(' ')
-        .map((n: string) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2);
+    const { name: displayName, initials: displayInitials } = getUserDisplay(fullName, user?.email);
     const displayRole = role === 'consultant' ? 'Danışman' : role === 'client' ? 'Müşteri' : 'Kullanıcı';
     const displayEmail = user?.email || '';
 

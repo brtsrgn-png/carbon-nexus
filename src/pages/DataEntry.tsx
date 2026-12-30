@@ -2,9 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useCompanies } from '../hooks/useCompanies';
-import { calculateCo2, describeFactor, isSameActivity, isUsableFactor, type EmissionFactor } from '../utils/calculations';
-import { entryName, entryUnit, formatNumber, type ReportEntry } from '../utils/reportData';
+import { calculateCo2, convertQuantity, describeFactor, isSameActivity, isUsableSource, suggestFactor, type EmissionFactor } from '../utils/calculations';
+import { entryName, entryUnit, formatNumber, formatQuantity, type ReportEntry } from '../utils/reportData';
+import { SCOPE3_CATEGORIES, SCOPE_DEFINITIONS, SCOPE_STANDARD_URL } from '../utils/scopes';
 import { Save, Factory, Zap, Truck, AlertCircle, ArrowRight } from 'lucide-react';
+
+const FIELD = 'w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 placeholder:text-slate-400';
+const LABEL = 'block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2';
+
+type FactorForm = { value: number | ''; basis: 'kg' | 'ton'; publication: string; year: number | '' };
+const EMPTY_FACTOR: FactorForm = { value: '', basis: 'kg', publication: '', year: '' };
+
+const toNumber = (value: string): number | '' => value === '' ? '' : Number(value);
 
 export default function DataEntry() {
     const { user } = useAuth();
@@ -27,6 +36,9 @@ export default function DataEntry() {
     const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
     const [selectedFactorId, setSelectedFactorId] = useState<number | ''>('');
     const [quantity, setQuantity] = useState<number | ''>('');
+    const [unit, setUnit] = useState('');
+    const [previousUnit, setPreviousUnit] = useState<string | null>(null); // Set while a quantity conversion can be offered
+    const [factorForm, setFactorForm] = useState<FactorForm>(EMPTY_FACTOR);
     const [conflict, setConflict] = useState<{ existing: ReportEntry; canAddSeparately: boolean } | null>(null);
     const [notification, setNotification] = useState<{ msg: string, type: 'success' | 'error' } | null>(null);
 
@@ -47,7 +59,7 @@ export default function DataEntry() {
                 .select('*')
                 .order('id');
             if (error) throw error;
-            setFactors(((factorsData || []) as EmissionFactor[]).filter(isUsableFactor));
+            setFactors(((factorsData || []) as EmissionFactor[]).filter(isUsableSource));
         } catch (error) {
             console.error('Error fetching data:', error);
             setNotification({ msg: 'Emisyon faktörleri yüklenemedi. Sayfayı yenileyip tekrar deneyin.', type: 'error' });
@@ -57,10 +69,43 @@ export default function DataEntry() {
     };
 
     const currentFactor = factors.find(f => f.id === Number(selectedFactorId));
-    const calculatedValue = currentFactor && quantity ? calculateCo2(Number(quantity), currentFactor) : 0;
+    const unitOptions = currentFactor?.unit_options ?? [];
+    const suggestion = currentFactor ? suggestFactor(currentFactor, unit) : null;
+    const suggestionApplied = !!suggestion && factorForm.value === suggestion.value && factorForm.basis === suggestion.basis
+        && factorForm.publication === currentFactor?.source_publication && factorForm.year === currentFactor?.year;
+    const calculatedValue = quantity && factorForm.value !== ''
+        ? calculateCo2(quantity, { factor_value: factorForm.value, factor_basis: factorForm.basis }) : 0;
+    const convertedQuantity = previousUnit && quantity ? convertQuantity(quantity, previousUnit, unit, unitOptions) : null;
 
     // A pending overwrite question is only valid for the exact values it was asked about.
     const clearMessages = () => { setConflict(null); setNotification(null); };
+
+    const factorFromSuggestion = (source: EmissionFactor, forUnit: string): FactorForm => {
+        const suggested = suggestFactor(source, forUnit);
+        return suggested ? { ...suggested, publication: source.source_publication!, year: source.year! } : EMPTY_FACTOR;
+    };
+
+    const selectSource = (source?: EmissionFactor) => {
+        const units = source?.unit_options?.map(([name]) => name) ?? [];
+        setSelectedFactorId(source?.id ?? '');
+        setUnit(source && units.includes(source.unit) ? source.unit : units[0] ?? '');
+        setPreviousUnit(null);
+        setFactorForm(EMPTY_FACTOR);
+    };
+
+    // A factor is always per selected unit, so it cannot stay when the unit changes.
+    const changeUnit = (next: string) => {
+        clearMessages();
+        setPreviousUnit(unit);
+        setUnit(next);
+        setFactorForm(suggestionApplied && currentFactor ? factorFromSuggestion(currentFactor, next) : { ...factorForm, value: '' });
+    };
+
+    // An edited value no longer belongs to the suggested publication.
+    const changeFactorValue = (change: Partial<FactorForm>) => {
+        clearMessages();
+        setFactorForm({ ...factorForm, ...(suggestionApplied && { publication: '', year: '' }), ...change });
+    };
 
     const saveEntry = async (existingId?: string) => {
         if (!currentFactor) return;
@@ -73,6 +118,11 @@ export default function DataEntry() {
             scope_type: currentFactor.scope_type,
             period_year: year,
             period_month: month,
+            factor_value: Number(factorForm.value),
+            factor_unit: unit,
+            factor_basis: factorForm.basis,
+            factor_publication: factorForm.publication.trim(),
+            factor_year: Number(factorForm.year),
         };
 
         const request = existingId
@@ -85,6 +135,7 @@ export default function DataEntry() {
 
         setNotification({ msg: `Veri kaydedildi: ${formatNumber(data[0].calculated_co2e, 4)} tCO2e`, type: 'success' });
         setQuantity('');
+        setPreviousUnit(null);
     };
 
     const runSave = async (save: () => Promise<void>) => {
@@ -102,7 +153,7 @@ export default function DataEntry() {
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedCompany || !currentFactor || calculatedValue <= 0 || !/^\d{4}-\d{2}$/.test(periodValue)) return;
+        if (!selectedCompany || !currentFactor || !quantity || factorForm.value === '' || !factorForm.publication.trim() || !/^\d{4}-\d{2}$/.test(periodValue)) return;
 
         runSave(async () => {
             const [year, month] = periodValue.split('-').map(Number);
@@ -132,19 +183,19 @@ export default function DataEntry() {
     // Sources without a group_name behave exactly as before (no tür selector).
     const sourceOptions = useMemo(() => {
         const seenGroups = new Set<string>();
-        const options: { key: string; label: string; isGroup: boolean }[] = [];
+        const options: { key: string; label: string; category: number | null }[] = [];
         filteredFactors.forEach(f => {
-            if (f.group_name) {
-                if (!seenGroups.has(f.group_name)) {
-                    seenGroups.add(f.group_name);
-                    options.push({ key: f.group_name, label: f.group_name, isGroup: true });
-                }
-            } else {
-                options.push({ key: String(f.id), label: `${f.source_name} (${f.unit})`, isGroup: false });
-            }
+            if (f.group_name && seenGroups.has(f.group_name)) return;
+            if (f.group_name) seenGroups.add(f.group_name);
+            options.push({
+                key: f.group_name ? `group:${f.group_name}` : `factor:${f.id}`,
+                label: f.group_name ?? f.source_name,
+                category: f.scope3_category ?? null,
+            });
         });
         return options;
     }, [filteredFactors]);
+    const sourceOption = (option: { key: string; label: string }) => <option key={option.key} value={option.key}>{option.label}</option>;
 
     const variantOptions = selectedGroupKey
         ? filteredFactors.filter(f => f.group_name === selectedGroupKey)
@@ -152,31 +203,21 @@ export default function DataEntry() {
 
     const handleSourceChange = (value: string) => {
         clearMessages();
-        if (!value) {
-            setSelectedGroupKey(null);
-            setSelectedFactorId('');
-            return;
-        }
-        if (value.startsWith('group:')) {
-            setSelectedGroupKey(value.slice(6));
-            setSelectedFactorId('');
-        } else {
-            setSelectedGroupKey(null);
-            setSelectedFactorId(Number(value.slice(7)));
-        }
+        setSelectedGroupKey(value.startsWith('group:') ? value.slice(6) : null);
+        selectSource(value.startsWith('factor:') ? factors.find(f => f.id === Number(value.slice(7))) : undefined);
     };
 
     if (loading || companiesLoading) return <div className="p-8 text-center text-slate-500 dark:text-slate-400">Veriler yükleniyor...</div>;
     if (!companies.length) return <div className="p-8 text-center text-red-500">Lütfen önce Dashboard veya Veritabanından Şirket ekleyin.</div>;
 
-    if (!factors.length) return <div className="p-8 text-center text-red-500">{notification?.msg ?? 'Kaynağı doğrulanmış emisyon faktörü bulunamadı. Veritabanı güncellemesini (factor_sources_and_entry_snapshot.sql) çalıştırın.'}</div>;
+    if (!factors.length) return <div className="p-8 text-center text-red-500">{notification?.msg ?? 'Emisyon kaynakları henüz hazır değil. Veritabanı güncellemesini (turkiye_factors_and_units.sql) çalıştırın.'}</div>;
 
     return (
         <div className="max-w-5xl mx-auto space-y-8 animate-in slide-in-from-bottom-4 duration-500 pb-20">
             <div className="flex flex-col md:flex-row md:items-center justify-between">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Veri Girişi</h1>
-                    <p className="text-slate-500 dark:text-slate-400 text-sm">Emisyon kaynaklarını seçerek karbon ayak izi hesaplayın.</p>
+                    <p className="text-slate-500 dark:text-slate-400 text-sm">Tüketim miktarını, birimini ve emisyon faktörünü girerek karbon ayak izini hesaplayın.</p>
                 </div>
             </div>
 
@@ -191,7 +232,7 @@ export default function DataEntry() {
                                 <select
                                     value={selectedCompany}
                                     onChange={(e) => { clearMessages(); setSelectedCompany(e.target.value); }}
-                                    className="w-full appearance-none px-4 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 font-medium"
+                                    className="w-full appearance-none px-4 py-3 bg-slate-50 dark:bg-slate-900 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 font-medium"
                                 >
                                     {companies.map(c => (
                                         <option key={c.id} value={c.id}>{c.name}</option>
@@ -211,7 +252,7 @@ export default function DataEntry() {
                                 max={currentMonthStr}
                                 onChange={(e) => { clearMessages(); setPeriodValue(e.target.value); }}
                                 required
-                                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 font-medium dark:[color-scheme:dark]"
+                                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 font-medium dark:[color-scheme:dark]"
                             />
                         </div>
                     </div>
@@ -227,7 +268,7 @@ export default function DataEntry() {
                             ] as const).map((scope) => (
                                 <button
                                     key={scope.id}
-                                    onClick={() => { clearMessages(); setActiveTab(scope.id); setSelectedGroupKey(null); setSelectedFactorId(''); setQuantity(''); }}
+                                    onClick={() => { clearMessages(); setActiveTab(scope.id); setSelectedGroupKey(null); selectSource(); setQuantity(''); }}
                                     className={`flex-1 py-4 flex items-center justify-center gap-2 text-sm font-medium transition-all relative ${activeTab === scope.id ? 'bg-white dark:bg-dark-surface text-slate-800 dark:text-slate-100 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-white/50 dark:hover:bg-slate-700/50'}`}
                                 >
                                     <scope.icon size={18} className={activeTab === scope.id ? scope.color : 'text-slate-400'} />
@@ -237,61 +278,152 @@ export default function DataEntry() {
                             ))}
                         </div>
 
-                        <form id="entry-form" onSubmit={handleSubmit} className="p-8 space-y-6">
+                        <p className="px-6 sm:px-8 pt-6 text-sm text-slate-600 dark:text-slate-300">
+                            <strong className="font-semibold text-slate-800 dark:text-slate-100">Kapsam {activeTab.slice(-1)}:</strong> {SCOPE_DEFINITIONS[activeTab]}{' '}
+                            <a href={SCOPE_STANDARD_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 whitespace-nowrap">TSRS 2, Ek A</a>
+                        </p>
+
+                        <form id="entry-form" onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
                             <div>
-                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Emisyon Kaynağı</label>
+                                <label htmlFor="entry-source" className={LABEL}>Emisyon Kaynağı</label>
                                 <select
+                                    id="entry-source"
                                     value={selectedGroupKey ? `group:${selectedGroupKey}` : (selectedFactorId ? `factor:${selectedFactorId}` : '')}
                                     onChange={(e) => handleSourceChange(e.target.value)}
                                     required
-                                    className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 placeholder:text-slate-400"
+                                    className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 placeholder:text-slate-400"
                                 >
                                     <option value="">Kaynak seçiniz...</option>
-                                    {sourceOptions.map(opt => (
-                                        <option key={opt.key} value={opt.isGroup ? `group:${opt.key}` : `factor:${opt.key}`}>
-                                            {opt.label}
-                                        </option>
-                                    ))}
+                                    {activeTab === 'scope3'
+                                        ? SCOPE3_CATEGORIES.map((name, index) => {
+                                            const options = sourceOptions.filter(option => option.category === index + 1);
+                                            return options.length > 0 && <optgroup key={name} label={`${index + 1}. ${name}`}>{options.map(sourceOption)}</optgroup>;
+                                        })
+                                        : sourceOptions.map(sourceOption)}
                                 </select>
                             </div>
 
                             {selectedGroupKey && (
                                 <div>
-                                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Tür</label>
+                                    <label htmlFor="entry-variant" className={LABEL}>Tür</label>
                                     <select
+                                        id="entry-variant"
                                         value={selectedFactorId}
-                                        onChange={(e) => { clearMessages(); setSelectedFactorId(e.target.value ? Number(e.target.value) : ''); }}
+                                        onChange={(e) => { clearMessages(); selectSource(factors.find(f => f.id === Number(e.target.value))); }}
                                         required
-                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200"
+                                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200"
                                     >
                                         <option value="">Tür seçiniz...</option>
                                         {variantOptions.map(f => (
-                                            <option key={f.id} value={f.id}>{f.variant_name} ({f.unit})</option>
+                                            <option key={f.id} value={f.id}>{f.variant_name}</option>
                                         ))}
                                     </select>
                                 </div>
                             )}
 
-                            <div>
-                                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
-                                    Miktar ({currentFactor?.unit || 'Birim'})
-                                </label>
-                                <div className="relative">
-                                    <input
-                                        type="number"
-                                        value={quantity}
-                                        onChange={(e) => { clearMessages(); setQuantity(e.target.value === '' ? '' : Number(e.target.value)); }}
-                                        required
-                                        min="0"
-                                        step="any"
-                                        className="w-full pl-4 pr-12 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl border-none focus:ring-2 focus:ring-primary/20 outline-none transition-all text-slate-700 dark:text-slate-200 font-medium placeholder:text-slate-400 placeholder:font-normal"
-                                        placeholder="0.00"
-                                    />
-                                    <div className="absolute right-4 top-3 text-sm text-slate-400 font-medium pointer-events-none">
-                                        {currentFactor?.unit || '-'}
+                            {currentFactor && (
+                                <>
+                                    <div>
+                                        <div className="grid grid-cols-[1fr_8rem] sm:grid-cols-[1fr_12rem] gap-3">
+                                            <div>
+                                                <label htmlFor="entry-quantity" className={LABEL}>Tüketim Miktarı</label>
+                                                <input
+                                                    id="entry-quantity"
+                                                    type="number"
+                                                    value={quantity}
+                                                    onChange={(e) => { clearMessages(); setPreviousUnit(null); setQuantity(toNumber(e.target.value)); }}
+                                                    required
+                                                    min="0.000001"
+                                                    step="any"
+                                                    className={FIELD}
+                                                    placeholder="0"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label htmlFor="entry-unit" className={LABEL}>Birim</label>
+                                                <select id="entry-unit" value={unit} onChange={(e) => changeUnit(e.target.value)} className={FIELD}>
+                                                    {unitOptions.map(([name]) => <option key={name} value={name}>{name}</option>)}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        {convertedQuantity !== null && convertedQuantity !== quantity && (
+                                            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                                                {formatQuantity(Number(quantity))} {previousUnit} = {formatQuantity(convertedQuantity)} {unit}.{' '}
+                                                <button type="button" onClick={() => { clearMessages(); setQuantity(convertedQuantity); setPreviousUnit(null); }} className="font-semibold text-primary dark:text-green-400 underline underline-offset-2">Miktarı çevir</button>
+                                            </p>
+                                        )}
                                     </div>
-                                </div>
-                            </div>
+
+                                    <fieldset className="space-y-4 pt-6 border-t border-slate-100 dark:border-dark-border">
+                                        <legend className="sr-only">Emisyon faktörü</legend>
+                                        <div className="grid sm:grid-cols-[1fr_12rem] gap-3">
+                                            <div>
+                                                <label htmlFor="factor-value" className={LABEL}>Emisyon Faktörü</label>
+                                                <input
+                                                    id="factor-value"
+                                                    type="number"
+                                                    value={factorForm.value}
+                                                    onChange={(e) => changeFactorValue({ value: toNumber(e.target.value) })}
+                                                    required
+                                                    min="0"
+                                                    step="any"
+                                                    className={FIELD}
+                                                    placeholder="0"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label htmlFor="factor-basis" className={LABEL}>Faktör Birimi</label>
+                                                <select id="factor-basis" value={factorForm.basis} onChange={(e) => changeFactorValue({ basis: e.target.value as 'kg' | 'ton' })} className={FIELD}>
+                                                    <option value="kg">kg CO2e/{unit}</option>
+                                                    <option value="ton">tCO2e/{unit}</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        {suggestion && !suggestionApplied && (
+                                            <p className="text-sm text-slate-600 dark:text-slate-300">
+                                                Türkiye önerisi: {describeFactor({ factor_value: suggestion.value, factor_basis: suggestion.basis, unit })} ({currentFactor.year}).{' '}
+                                                <button type="button" onClick={() => { clearMessages(); setFactorForm(factorFromSuggestion(currentFactor, unit)); }} className="font-semibold text-primary dark:text-green-400 underline underline-offset-2">Öneriyi kullan</button>
+                                            </p>
+                                        )}
+                                        {!suggestion && (
+                                            <p className="text-sm text-slate-600 dark:text-slate-300">
+                                                {currentFactor.factor_value === null
+                                                    ? 'Bu kaynak için Türkiye\'ye özgü resmî bir değer bulunamadı. Kullandığınız faktörü ve kaynağını girin.'
+                                                    : `${unit} birimi için öneri yok. Bu birime ait faktörü ve kaynağını girin.`}
+                                            </p>
+                                        )}
+                                        <div className="grid sm:grid-cols-[1fr_12rem] gap-3">
+                                            <div>
+                                                <label htmlFor="factor-publication" className={LABEL}>Faktörün Kaynağı</label>
+                                                <input
+                                                    id="factor-publication"
+                                                    type="text"
+                                                    value={factorForm.publication}
+                                                    onChange={(e) => { clearMessages(); setFactorForm({ ...factorForm, publication: e.target.value }); }}
+                                                    required
+                                                    maxLength={300}
+                                                    className={FIELD}
+                                                    placeholder="Yayın, kurum ya da tedarikçi"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label htmlFor="factor-year" className={LABEL}>Yılı</label>
+                                                <input
+                                                    id="factor-year"
+                                                    type="number"
+                                                    value={factorForm.year}
+                                                    onChange={(e) => { clearMessages(); setFactorForm({ ...factorForm, year: toNumber(e.target.value) }); }}
+                                                    required
+                                                    min="1990"
+                                                    max={now.getFullYear()}
+                                                    step="1"
+                                                    className={FIELD}
+                                                />
+                                            </div>
+                                        </div>
+                                    </fieldset>
+                                </>
+                            )}
                         </form>
                     </div>
                 </div>
@@ -320,8 +452,8 @@ export default function DataEntry() {
                             <div role="alert" className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 mb-6 text-sm text-amber-900 dark:text-amber-200">
                                 <p className="font-semibold mb-1">Bu ay için kayıt var</p>
                                 <p className="mb-3">
-                                    {entryName(conflict.existing)}: {conflict.existing.quantity.toLocaleString('tr-TR')} {entryUnit(conflict.existing)}, {formatNumber(conflict.existing.calculated_co2e, 4)} tCO2e.
-                                    {conflict.canAddSeparately && ' Eski faktörle hesaplanmış. Ayrı eklersen aynı tüketim iki kez sayılabilir.'}
+                                    {entryName(conflict.existing)}: {formatQuantity(conflict.existing.quantity)} {entryUnit(conflict.existing)}, {formatNumber(conflict.existing.calculated_co2e, 4)} tCO2e.
+                                    {conflict.canAddSeparately && ' Eski kaynak listesiyle girilmiş. Ayrı eklersen aynı tüketim iki kez sayılabilir.'}
                                 </p>
                                 <div className="flex flex-wrap gap-2">
                                     <button type="button" disabled={saving} onClick={() => runSave(() => saveEntry(conflict.existing.id))} className="px-3 py-2 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-medium">Üzerine yaz</button>
@@ -336,19 +468,18 @@ export default function DataEntry() {
                         <button
                             type="submit"
                             form="entry-form"
-                            disabled={saving || calculatedValue <= 0 || !!conflict}
+                            disabled={saving || !!conflict}
                             className="w-full bg-primary hover:bg-green-800 text-white font-semibold py-4 rounded-xl transition-all duration-200 shadow-lg shadow-green-900/20 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:translate-y-[-2px] active:translate-y-0"
                         >
                             {saving ? 'Kaydediliyor...' : <><Save size={20} /> Kaydet</>}
                         </button>
 
                         <div className="bg-white dark:bg-dark-surface p-4 rounded-xl border border-slate-100 dark:border-dark-border mt-6">
-                            {currentFactor ? (
+                            {suggestion && currentFactor ? (
                                 <dl className="space-y-3 text-sm">
                                     <div>
-                                        <dt className="text-slate-500 dark:text-slate-400">Faktör</dt>
-                                        <dd className="font-medium text-slate-700 dark:text-slate-200">{currentFactor.source_name}</dd>
-                                        <dd className="font-medium text-slate-700 dark:text-slate-200">{describeFactor(currentFactor)}</dd>
+                                        <dt className="text-slate-500 dark:text-slate-400">Türkiye önerisi</dt>
+                                        <dd className="font-medium text-slate-700 dark:text-slate-200">{describeFactor({ factor_value: suggestion.value, factor_basis: suggestion.basis, unit })}</dd>
                                     </div>
                                     <div>
                                         <dt className="text-slate-500 dark:text-slate-400">Kaynak ve yıl</dt>
@@ -358,9 +489,6 @@ export default function DataEntry() {
                                             </a>
                                             , {currentFactor.year}
                                         </dd>
-                                        {currentFactor.region === 'UK' && (
-                                            <dd className="text-xs text-slate-500 dark:text-slate-400 mt-1">Birleşik Krallık değeri, Türkiye'ye özgü değil.</dd>
-                                        )}
                                     </div>
                                     {currentFactor.source_note && (
                                         <div>
@@ -370,7 +498,11 @@ export default function DataEntry() {
                                     )}
                                 </dl>
                             ) : (
-                                <p className="text-sm text-slate-500 dark:text-slate-400">Kaynak seçince faktör, yayını ve yılı burada görünür.</p>
+                                <p className="text-sm text-slate-500 dark:text-slate-400">
+                                    {currentFactor
+                                        ? currentFactor.source_note ?? 'Bu kaynak için faktörü siz giriyorsunuz.'
+                                        : 'Kaynak seçince varsa Türkiye önerisi, yayını ve yılı burada görünür.'}
+                                </p>
                             )}
                         </div>
                     </div>

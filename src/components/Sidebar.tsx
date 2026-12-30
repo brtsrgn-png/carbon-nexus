@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Database, FileText, ChevronRight, Building2, Shield, LogOut, Factory, Leaf, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { getUserDisplay } from '../utils/userDisplay';
 
 interface SidebarProps {
     isOpen?: boolean;
@@ -9,7 +10,8 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
-    const { role, user, signOut } = useAuth();
+    const { role, user, fullName, signOut } = useAuth();
+    const { name: displayName, initials: displayInitials } = getUserDisplay(fullName, user?.email);
     const location = useLocation();
 
     const [expandedMenu, setExpandedMenu] = useState<string | null>('reports');
@@ -132,11 +134,11 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             {/* User Profile / Footer */}
             <div className="p-4 m-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-dark-border">
                 <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-300 font-bold text-sm border border-slate-100 dark:border-slate-600">
-                        {(role as string) === 'admin' ? 'AD' : 'US'}
+                    <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-tr from-green-100 to-emerald-200 flex items-center justify-center text-green-700 font-bold text-sm">
+                        {displayInitials}
                     </div>
                     <div className="overflow-hidden">
-                        <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate" title={user?.email}>{user?.email?.split('@')[0] || 'Kullanıcı'}</p>
+                        <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate" title={user?.email}>{displayName}</p>
                         <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{role === 'consultant' ? 'Danışman' : role}</p>
                     </div>
                 </div>
